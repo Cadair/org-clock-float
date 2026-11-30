@@ -54,11 +54,6 @@
   :type 'string
   :group 'org-clock-float)
 
-(defcustom org-clock-float-api-auth-header `("Authorization" . ,(concat "Bearer " org-clock-float-api-token))
-  "Float Auth Header"
-  :type '(cons string string)
-  :group 'org-clock-float)
-
 (defun org-clock-float--auth-source ()
   "Return (USER . TOKEN) from auth-source."
   (let* ((entry  (car (auth-source-search :max 1 :host "api.float.com")))
@@ -77,6 +72,7 @@
                          (> (length org-clock-float-api-token) 0)
                          org-clock-float-api-token)
                     (cdr auth))))
+    (message "%s %s" email token)
     (append
      (list (cons "Content-Type" "application/json")
            (cons "Accept" "application/json")
@@ -345,14 +341,20 @@ Errors at any step are surfaced via `message`."
                   ;; `floatid_' tags: use the remainder verbatim as project_code.
                   (substring raw-tag (length "floatid_"))
                 ;; Legacy `float_' tags: underscores represent spaces in the project name.
-                (string-replace "_" " " (substring raw-tag (length "float_"))))))
+                (string-replace "_" " " (substring raw-tag (length "float_")))))
+             (auth  (org-clock-float--auth-source))
+             (email (or (and (stringp org-clock-float-email)
+                             (> (length org-clock-float-email) 0)
+                             org-clock-float-email)
+                        (car auth)))
+             )
         ;; Step 2: Resolve person (people_id) asynchronously using cached directory.
         (float-get-person-async
-         org-clock-float-email
+         email
          (lambda (person)
            (let ((people-id (cdr (assoc 'people_id person))))
              (if (null people-id)
-                 (message "org-clock-float: could not resolve person id for %s" org-clock-float-email)
+                 (message "org-clock-float: could not resolve person id for %s" email)
                ;; Step 3: Resolve project (project_id) asynchronously using cached list.
                (funcall
                 (if using-id-tag
@@ -408,7 +410,7 @@ Errors at any step are surfaced via `message`."
          nil
          ;; Error callback for people lookup
          (lambda (_err)
-           (message "org-clock-float: people lookup failed for %s" org-clock-float-email)))))))
+           (message "org-clock-float: people lookup failed for %s" email)))))))
 
 
 (defun org-clock-float-setup ()
